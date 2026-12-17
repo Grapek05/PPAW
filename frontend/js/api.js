@@ -1,5 +1,3 @@
-const API_URL = "http://127.0.0.1:8000";
-
 export class ApiError extends Error {
   constructor(status, message, errors = []) {
     super(message);
@@ -9,7 +7,7 @@ export class ApiError extends Error {
 }
 
 async function request(path, options = {}) {
-  const response = await fetch(`${API_URL}${path}`, options);
+  const response = await fetch(path, options);
   if (!response.ok) {
     const problem = await response.json().catch(() => null);
     throw new ApiError(
@@ -21,17 +19,65 @@ async function request(path, options = {}) {
   return response;
 }
 
-export async function fetchTasks({ projectId, status }) {
-  const params = new URLSearchParams({ project_id: projectId });
-  if (status) {
-    params.set("status", status);
+export function describeError(error) {
+  if (error instanceof ApiError) {
+    const fields = error.errors.map((item) => `${item.field}: ${item.message}`);
+    return [`Serwer odrzucił żądanie (${error.status}): ${error.message}`, ...fields].join("\n");
   }
-  const response = await request(`/tasks?${params}`);
-  const data = await response.json();
-  return {
-    items: data.items,
-    totalHeader: response.headers.get("X-Total-Count"),
-  };
+  return "Brak połączenia z API. Sprawdź, czy serwer działa.";
+}
+
+export async function fetchCurrentUser() {
+  try {
+    const response = await request("/auth/me");
+    return await response.json();
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) {
+      return null;
+    }
+    throw error;
+  }
+}
+
+export async function register(account) {
+  const response = await request("/auth/register", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(account),
+  });
+  return response.json();
+}
+
+export async function login(credentials) {
+  const response = await request("/auth/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(credentials),
+  });
+  return response.json();
+}
+
+export async function logout() {
+  await request("/auth/logout", { method: "POST" });
+}
+
+export async function fetchProjects() {
+  const response = await request("/projects");
+  return response.json();
+}
+
+export async function createProject(project) {
+  const response = await request("/projects", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(project),
+  });
+  return response.json();
+}
+
+export async function fetchTasks(projectId) {
+  const response = await request(`/tasks?project_id=${projectId}`);
+  return response.json();
 }
 
 export async function createTask(task) {
@@ -39,6 +85,15 @@ export async function createTask(task) {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(task),
+  });
+  return response.json();
+}
+
+export async function updateTask(taskId, changes) {
+  const response = await request(`/tasks/${taskId}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(changes),
   });
   return response.json();
 }
